@@ -12,7 +12,7 @@ this repository. Nothing built on a personal PC is signed.
 
 - Committers and reviewers: the members of the [visiontech-com-ai](https://github.com/visiontech-com-ai) organisation
   with write access to this repository.
-- Approvers: TO BE FILLED IN (the person who approves each signing request in SignPath).
+- Approver: Pravakar Senapati (approves each signing request in SignPath).
 
 Everyone with write access uses two-factor sign-in on GitHub and on SignPath.
 

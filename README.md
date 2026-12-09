@@ -47,9 +47,16 @@ key value. Every new signature is verified again with .NET's `SignedXml` before 
 no packages). Runs on Windows 7 or later with .NET Framework 4.6.2 or later. GitHub Actions builds every commit with
 the same file (`.github/workflows/build.yml`).
 
+## Download
+
+From this repository's [Releases](https://github.com/visiontech-com-ai/gramg-ninja-signer/releases) page.
+
 ## Code signing
 
-See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+This project uses the SignPath Foundation for code signing: free code signing provided by
+[SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). Signed
+releases are built only by GitHub Actions from a version tag. Until the project's application is approved, releases
+are unsigned. See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
 
 ## Licence
 

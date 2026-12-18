@@ -1,6 +1,5 @@
 # Builds GramG Ninja Signer from this repository on GitHub's Windows machine, so every published exe can be traced
-# to the code here. When SignPath has approved the project, the signing job sends that same build to SignPath
-# (Free code signing provided by SignPath.io, certificate by SignPath Foundation) and keeps the signed exe.
+# to the code here (a release attaches the build of its tag, with its SHA-256).
 name: build
 on:
   push:
@@ -37,24 +36,3 @@ jobs:
           path: GramGNinjaSigner.exe
           if-no-files-found: error
 
-  sign:
-    # runs only for a version tag, and only once the SignPath settings exist in this repository
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
-    runs-on: windows-latest
-    steps:
-      - id: sign
-        uses: signpath/github-action-submit-signing-request@v1
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: gramg-ninja-signer
-          signing-policy-slug: release-signing
-          github-artifact-id: ${{ needs.build.outputs.artifact-id }}
-          wait-for-completion: true
-          output-artifact-directory: signed
-      - uses: actions/upload-artifact@v4
-        with:
-          name: GramGNinjaSigner-signed
-          path: signed/
-          if-no-files-found: error

@@ -83,6 +83,8 @@ namespace GramGNinja.SignerApp
         const string RSASHA256 = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
         const string DECL = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>";
 
+        const int MAX_DEPTH = 64;   // an FTO nests a handful of levels; many thousands end this program when the file is read whole
+
         /* Parse like the applet: no DTD (refused), no external entities, whitespace kept. */
         public static XmlDocument Load(byte[] xml)
         {
@@ -95,6 +97,9 @@ namespace GramGNinja.SignerApp
             rs.IgnoreWhitespace = false;
             try
             {
+                using (XmlReader r = XmlReader.Create(new MemoryStream(xml), rs))
+                    while (r.Read())
+                        if (r.Depth > MAX_DEPTH) throw new SignError("badxml", "This is not an FTO file: nested too deep.");
                 using (XmlReader r = XmlReader.Create(new MemoryStream(xml), rs)) doc.Load(r);
             }
             catch (XmlException e) { throw new SignError("badxml", "The FTO file is not valid XML: " + e.Message); }
@@ -302,6 +307,15 @@ namespace GramGNinja.SignerApp
         public static void Forget() { if (held != null) Array.Clear(held, 0, held.Length); held = null; since.Reset(); }
         // hands the held PIN over (the caller wipes it) and keeps nothing
         public static char[] Take() { if (!Held()) return null; char[] p = held; held = null; since.Reset(); return p; }
+        /* Blanks a text in place: .NET keeps it in memory until it is collected, maybe long after. Only for texts made from a
+           message, never for one written in this program (those are shared). */
+        public static void Wipe(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return;
+            System.Runtime.InteropServices.GCHandle h = System.Runtime.InteropServices.GCHandle.Alloc(s, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try { System.Runtime.InteropServices.Marshal.Copy(new char[s.Length], 0, h.AddrOfPinnedObject(), s.Length); }
+            finally { h.Free(); }
+        }
 
         [System.Runtime.InteropServices.DllImport("ncrypt.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern int NCryptSetProperty(Microsoft.Win32.SafeHandles.SafeNCryptHandle hObject, string pszProperty, byte[] pbInput, int cbInput, int dwFlags);
@@ -822,14 +836,19 @@ namespace GramGNinja.SignerApp
                 if (body == null) return 0;
                 Dictionary<string, object> res;
                 object id = null;
+                string text = Encoding.UTF8.GetString(body);
+                Array.Clear(body, 0, body.Length);
+                bool pin = false;
                 try
                 {
-                    Dictionary<string, object> req = json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(body));
+                    Dictionary<string, object> req = json.Deserialize<Dictionary<string, object>>(text);
                     req.TryGetValue("id", out id);
+                    pin = req.ContainsKey("pin");
                     res = Handle(req);
                 }
                 catch (SignError e) { res = Err(e.Code, e.Message); }
                 catch (Exception e) { res = Err("badmsg", e.Message); }
+                if (pin) Pin.Wipe(text);                                   // what .NET's own JSON reader copied meanwhile is out of reach
                 res["id"] = id;
                 byte[] outb = Encoding.UTF8.GetBytes(json.Serialize(res));
                 stdout.Write(BitConverter.GetBytes(outb.Length), 0, 4);
@@ -879,13 +898,17 @@ namespace GramGNinja.SignerApp
             object v; req.TryGetValue("pin", out v);
             string p = v as string; req["pin"] = null;
             if (string.IsNullOrEmpty(p)) { Pin.Forget(); Dictionary<string, object> f = new Dictionary<string, object>(); f["ok"] = true; f["pin"] = "none"; return f; }
-            if (p.Length > 32) throw new SignError("badmsg", "The PIN is too long.");
-            Dictionary<string, object> r = new Dictionary<string, object>();
-            r["ok"] = true;
-            if (keys.Count > 0) { Pin.Forget(); r["pin"] = "open"; return r; }   // the token is already unlocked for this run
-            Pin.Hold(p.ToCharArray());
-            r["pin"] = "held";
-            return r;
+            try
+            {
+                if (p.Length > 32) throw new SignError("badmsg", "The PIN is too long.");
+                Dictionary<string, object> r = new Dictionary<string, object>();
+                r["ok"] = true;
+                if (keys.Count > 0) { Pin.Forget(); r["pin"] = "open"; return r; }   // the token is already unlocked for this run
+                Pin.Hold(p.ToCharArray());
+                r["pin"] = "held";
+                return r;
+            }
+            finally { Pin.Wipe(p); }
         }
 
         static Dictionary<string, object> Hello()

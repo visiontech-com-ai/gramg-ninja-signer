@@ -29,6 +29,9 @@ jobs:
           $raw = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("GramGNinjaSigner.exe"))
           if (-not $raw.Contains('8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a')) { throw "Windows manifest missing" }
           (Get-FileHash GramGNinjaSigner.exe -Algorithm SHA256).Hash
+      - name: Limits
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\limits.ps1
       - id: upload
         uses: actions/upload-artifact@v4
         with:

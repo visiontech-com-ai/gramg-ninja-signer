@@ -27,9 +27,10 @@ Say ((Read-Fto 20000) -like "badxml: *too deep*") "20,000 levels are refused, an
 $private = [Reflection.BindingFlags]"NonPublic,Static"
 $msg = $prog.GetMethod("PinMsg", $private)
 function Send-Pin([string]$p) {
-    $d = New-Object "System.Collections.Generic.Dictionary[string,object]"
+    $d = [System.Collections.Generic.Dictionary[string, object]]::new()   # New-Object would hand over a wrapped one
     $d["pin"] = $p
-    try { return [string]$msg.Invoke($null, @(, $d))["pin"] } catch { return "refused" }
+    try { return [string]$msg.Invoke($null, [object[]]@(, $d))["pin"] }
+    catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; return "$($e.Code): $($e.Message)" }
 }
 # made at run time: a text written in this script would be shared with the script itself
 $p = -join (1..6 | ForEach-Object { [char](48 + $_) })
@@ -38,7 +39,7 @@ $took = -join $pin.GetMethod("Take").Invoke($null, @())
 Say ($took -eq (-join (1..6))) "the held copy is right"
 Say ($p.Length -eq 6 -and $p.Trim([char]0) -eq "") "its text is blank afterwards"
 $long = -join (1..40 | ForEach-Object { "7" })
-Say ((Send-Pin $long) -eq "refused") "a PIN of 40 characters is refused"
+Say ((Send-Pin $long) -like "badmsg: *too long*") "a PIN of 40 characters is refused"
 Say ($long.Trim([char]0) -eq "") "and its text is blank too"
 if ($bad) { "$bad failed"; exit 1 }
 "all fine"
